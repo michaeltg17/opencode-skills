@@ -1,0 +1,30 @@
+{
+  "skills": [
+    {
+      "name": "github-cli-ops",
+      "version": "303051f866c8",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "github-project-board",
+      "version": "283cf3b229e4",
+      "files": [
+        "SKILL.md",
+        "queries/add-assignees.graphql",
+        "queries/add-item.graphql",
+        "queries/add-sub-issue.graphql",
+        "queries/delete-item.graphql",
+        "queries/list-board.graphql",
+        "queries/list-sub-issues.graphql",
+        "queries/project-fields.graphql",
+        "queries/project-id-org.graphql",
+        "queries/project-id-user.graphql",
+        "queries/remove-sub-issue.graphql",
+        "queries/update-item-field.graphql",
+        "queries/user-id.graphql"
+      ]
+    }
+  ]
+}

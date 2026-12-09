@@ -1,0 +1,1 @@
+query { node(id: "PARENT_NODE_ID") { ... on Issue { number title state parent { number title state } subIssues(first: 20) { totalCount nodes { number title state } } subIssuesSummary { total completed percentCompleted } } } }

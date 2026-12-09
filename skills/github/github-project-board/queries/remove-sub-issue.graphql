@@ -1,0 +1,1 @@
+mutation { removeSubIssue(input: { issueId: "PARENT_NODE_ID", subIssueId: "SUB_NODE_ID" }) { issue { number subIssues(first: 20) { totalCount nodes { number } } } subIssue { number parent { number } } } }

@@ -1,0 +1,9 @@
+# Every file here is served verbatim to OpenCode over raw.githubusercontent.com, and
+# index.json versions are hashes of working-tree bytes - so line endings must not vary
+# by machine or by git config.
+* text=auto eol=lf
+*.graphql text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.mjs text eol=lf
+*.yml text eol=lf

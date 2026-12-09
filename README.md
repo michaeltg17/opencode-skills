@@ -1,0 +1,79 @@
+# opencode-skills
+
+Skill folders served to OpenCode over HTTP. One repo, one edit, and each repo opts in to
+the groups it wants by listing that group's URL in its `opencode.json`.
+
+## Layout
+
+```
+skills/
+  <group>/              <- the catalog root: this path is what a repo points at
+    index.json          <- generated; lists every skill in the group
+    <skill-id>/
+      SKILL.md
+      ...               <- any supporting files (queries/, references/, scripts/)
+scripts/
+  build-index.mjs       <- generates and validates index.json (content-hashed versions)
+```
+
+A **group** is the opt-in unit. A repo that lists `.../skills/github/` gets every entry in
+that group's `index.json`; it never sees a group it did not list. Size groups by what
+travels together (GitHub work, Azure work, home-lab work), not one per skill.
+
+## Use it from a repo
+
+Add to that repo's `opencode.json` (nothing else is needed - no folders to copy):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github/"]
+}
+```
+
+Pinned instead of floating - use a tag, and the group stops moving until the tag is raised:
+
+```jsonc
+"skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/v1/skills/github/"]
+```
+
+OpenCode downloads the group into a shared cache at `~/.cache/opencode/skills/<url-hash>/`,
+so N repos referencing one URL means one copy on disk. The pull happens on config load
+(startup, `opencode reload`, a config change) - not on a timer, so a change lands on the
+next session. A failed pull is only a warning in the log and the skill is simply absent,
+which makes this a soft network dependency on a fresh machine.
+
+To stop one skill inside a group from reaching a repo, use a permission rule (rules are
+ordered, last match wins):
+
+```jsonc
+"permissions": [
+  { "action": "skill", "resource": "github-cli-ops", "effect": "deny" }
+]
+```
+
+## Adding or changing a skill
+
+1. Create `skills/<group>/<skill-id>/SKILL.md` with frontmatter `name`, `description`
+   (the description is what the model sees - without it the skill is not advertised), and
+   your own `version` for human tracking.
+2. `node scripts/build-index.mjs` - regenerates every group index.
+3. Commit both. The version in `index.json` **must** change, because OpenCode refreshes
+   its cache only when it differs; that is why it is a hash of the files and not something
+   to hand-edit. CI fails when the index is stale.
+
+The skill id is the **directory name** (and the index entry's `name`), not the frontmatter
+`name`, which is only a display label. Keep it lowercase kebab-case.
+
+## Current groups
+
+| Group | Skills | Floating URL |
+|---|---|---|
+| `github` | `github-project-board` (GitHub Projects v2 boards via `gh` + GraphQL), `github-cli-ops` (issues, deployments, packages, workflow runs) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github/` |
+
+## Notes on the served URLs
+
+`raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>` works for a branch, a tag or a
+commit sha - that is how pinning works here. The repo has to be public, since the
+puller sends no credentials. `.gitattributes` pins LF endings so bytes, and therefore the
+generated versions, do not shift between machines.

@@ -2,7 +2,7 @@
   "skills": [
     {
       "name": "github-projects",
-      "version": "4e497e9e8916",
+      "version": "2d016a2cdd1f",
       "files": [
         "SKILL.md",
         "queries/add-assignees.graphql",

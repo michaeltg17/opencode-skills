@@ -1,7 +1,6 @@
 ---
 name: github-cli
 description: "Clean up and inspect GitHub resources through the gh CLI: issues, deployments, packages and package versions, workflow-run history, and auth token scopes. WHEN: 'close issues', 'delete deployments', 'delete packages', 'remove old packages', 'clear workflow runs', 'delete run history', 'gh auth scopes', 'missing scope error'. DO NOT USE FOR: project boards, board cards, columns, board fields, sub-issues (github-projects skill), git operations, PR reviews, PR creation."
-version: 3
 ---
 
 # GitHub CLI Operations

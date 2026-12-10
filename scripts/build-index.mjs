@@ -69,6 +69,45 @@ function contentHash(dir, files) {
   return hash.digest("hex").slice(0, 12);
 }
 
+/**
+ * The loader reads exactly these frontmatter keys and ignores the rest
+ * (packages/core/src/config/plugin/skill-file.ts). An invented key is dead weight at best and a
+ * skipped file if that schema ever tightens, so reject it here. `name` is only a display label -
+ * the skill id is the directory name - so a name that disagrees with the folder is a lie.
+ */
+const FRONTMATTER_KEYS = new Set(["name", "description", "metadata", "disable-model-invocation"]);
+
+function checkFrontmatter(target, id, entryFile, text) {
+  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!block) fail(`${rel(target)}: ${entryFile} has no frontmatter - OpenCode skips the file, so it never loads`);
+  const keys = new Map();
+  let quoted = false;
+  for (const line of block[1].split(/\r?\n/)) {
+    if (quoted) {
+      quoted = unescapedQuotes(line) % 2 === 1;
+      continue;
+    }
+    const key = /^[A-Za-z][A-Za-z0-9_-]*(?=:)/.exec(line);
+    if (!key) continue; // indented (metadata:) or a value continuation
+    keys.set(key[0], line.slice(key[0].length + 1).trim());
+    quoted = unescapedQuotes(line) % 2 === 1;
+  }
+  for (const key of keys.keys()) {
+    if (FRONTMATTER_KEYS.has(key)) continue;
+    fail(`${rel(target)}: ${entryFile} frontmatter key "${key}" is not read by the loader - remove it`);
+  }
+  if (keys.has("name") && keys.get("name").replace(/^["']|["']$/g, "") !== id) {
+    fail(`${rel(target)}: ${entryFile} frontmatter name must match the folder name "${id}" (the folder is the skill id)`);
+  }
+  if (!keys.get("description")) {
+    fail(`${rel(target)}: ${entryFile} needs a frontmatter description - without it the skill is never advertised`);
+  }
+}
+
+function unescapedQuotes(line) {
+  return (line.match(/(?<!\\)"/g) ?? []).length + (line.match(/(?<!\\)'/g) ?? []).length;
+}
+
 async function buildGroup(groupDir) {
   const entries = [];
   for (const entry of await readdir(groupDir, { withFileTypes: true })) {
@@ -87,9 +126,11 @@ async function buildGroup(groupDir) {
     // A skill body whose newlines were flattened (a bad -replace in a shell script turns
     // CRLF into the two characters \n) parses as no frontmatter and is silently skipped by
     // OpenCode, so catch it here where it is loud. One-line .graphql files are fine.
-    if (!readFileSync(path.join(target, entryFile)).includes(0x0a)) {
+    const entryText = readFileSync(path.join(target, entryFile)).toString("utf8");
+    if (!entryText.includes("\n")) {
       fail(`${rel(path.join(target, entryFile))}: has no line breaks - the file was flattened by an edit`);
     }
+    checkFrontmatter(target, entry.name, entryFile, entryText);
     entries.push({ name: entry.name, version: contentHash(target, files), files });
   }
   if (entries.length === 0) fail(`${rel(groupDir)}: no skills in this group`);

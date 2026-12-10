@@ -36,7 +36,7 @@ Add to that repo's `opencode.json` (nothing else is needed - no folders to copy)
 Pinned instead of floating - use a tag, and the group stops moving until the tag is raised:
 
 ```jsonc
-"skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/v2/skills/github-projects/"]
+"skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/v3/skills/github-projects/"]
 ```
 
 OpenCode downloads the group into a shared cache at `~/.cache/opencode/skills/<url-hash>/`,

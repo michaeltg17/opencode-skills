@@ -55,7 +55,7 @@ match wins):
 
 ```jsonc
 "permissions": [
-  { "action": "skill", "resource": "github-cli-ops", "effect": "deny" }
+  { "action": "skill", "resource": "github-cli", "effect": "deny" }
 ]
 ```
 
@@ -76,17 +76,21 @@ The skill id is the **directory name** (and the index entry's `name`), not the f
 breaking change for every repo that names it in `AGENTS.md` - change those references in the
 same pass.
 
+A group whose subject is one skill names that skill after the group, so the path doubles:
+`skills/github-projects/github-projects/`. That is intended - the URL and the id say the same
+thing, and a second skill in that group simply gets its own name beside it.
+
 ## Current groups
 
 | Group | Skills | Floating URL |
 |---|---|---|
 | `github-projects` | `github-projects` (GitHub Projects v2 boards via `gh` + GraphQL: IDs, listing cards with column/assignee, moving cards, assigning, commenting, sub-issues, wiping or closing a board) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github-projects/` |
-| `github-cli` | `github-cli-ops` (issues, deployments, packages, workflow-run history, auth scopes - no board work) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github-cli/` |
+| `github-cli` | `github-cli` (issues, deployments, packages, workflow-run history, auth scopes - no board work) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github-cli/` |
 
 `github-cli` is published but currently consumed by no repo: it is available to any repo that
 lists its URL, and CI keeps its index valid. Board work and CLI housekeeping are deliberately
 split so one intent has one skill - board/card/column/sub-issue requests belong to
-`github-projects`, issue/deployment/package/run-history/scope requests to `github-cli-ops`.
+`github-projects`, issue/deployment/package/run-history/scope requests to `github-cli`.
 
 ## Notes on the served URLs
 

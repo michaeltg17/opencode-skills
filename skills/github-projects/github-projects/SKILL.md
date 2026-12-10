@@ -1,7 +1,7 @@
 ---
 name: github-projects
-description: "Manage GitHub Projects (v2) boards via gh CLI: resolve project/field IDs, list tasks with column status and assignees, move cards between columns, assign tasks, comment on tasks, add/remove board items, wipe or close a whole board, chain tasks with sub-issues (parent/child links). WHEN: 'project board', 'task card', 'kanban', 'move card', 'change task status', 'pick a task', 'mark task done', 'project items', 'backlog/ready/done column', 'add task to board', 'clear the board', 'remove all tasks', 'close the project', 'sub-issue', 'parent issue', 'task dependency'. DO NOT USE FOR: issues without a board, deployments, packages, workflow-run history, auth scopes (github-cli-ops skill), git operations."
-version: 5
+description: "Manage GitHub Projects (v2) boards via gh CLI: resolve project/field IDs, list tasks with column status and assignees, move cards between columns, assign tasks, comment on tasks, add/remove board items, wipe or close a whole board, chain tasks with sub-issues (parent/child links). WHEN: 'project board', 'task card', 'kanban', 'move card', 'change task status', 'pick a task', 'mark task done', 'project items', 'backlog/ready/done column', 'add task to board', 'clear the board', 'remove all tasks', 'close the project', 'sub-issue', 'parent issue', 'task dependency'. DO NOT USE FOR: issues without a board, deployments, packages, workflow-run history, auth scopes (github-cli skill), git operations."
+version: 6
 ---
 
 # GitHub Projects (v2) Board Management

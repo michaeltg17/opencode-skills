@@ -1,8 +1,8 @@
 {
   "skills": [
     {
-      "name": "github-cli-ops",
-      "version": "2bedc1536ac4",
+      "name": "github-cli",
+      "version": "48d6e5cd523c",
       "files": [
         "SKILL.md"
       ]

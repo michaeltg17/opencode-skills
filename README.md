@@ -33,21 +33,35 @@ Add to that repo's `opencode.json` (nothing else is needed - no folders to copy)
 }
 ```
 
-Pinned instead of floating - use a tag, and the group stops moving until the tag is raised:
+That URL is all any repo needs, and every repo here uses `main`: nothing is pinned, so a repo
+picks up the current skill on its next config load and nobody has to bump anything. The pull
+happens on config load (startup, `opencode reload`, a config change) - not on a timer and not
+mid-session. What triggers a re-download is the content hash in `index.json`: it changes, and
+OpenCode replaces the files in the shared cache at `~/.cache/opencode/skills/<url-hash>/`, so
+N repos referencing one URL means one copy on disk. Because the URL never changes, there is
+exactly one cache directory per group - nothing accumulates to prune. A failed pull is only a
+warning in the log and the skill is simply absent, which makes this a soft network dependency
+on a fresh machine.
 
-```jsonc
-"skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/v3/skills/github-projects/"]
-```
+### The two rules that replace pinning
 
-OpenCode downloads the group into a shared cache at `~/.cache/opencode/skills/<url-hash>/`,
-so N repos referencing one URL means one copy on disk. The pull happens on config load
-(startup, `opencode reload`, a config change) - not on a timer, so a change lands on the
-next session. A failed pull is only a warning in the log and the skill is simply absent,
-which makes this a soft network dependency on a fresh machine.
+Floating buys "always current, nothing to remember" and pays for it with two obligations:
 
-Each distinct URL is its own cache directory, so changing a group's name or tag leaves the old
-directory behind in `~/.cache/opencode/skills/`. Nothing prunes it - delete it by hand once no
-config references the old URL.
+1. **Rename an id in the consumers first.** A consumer's `AGENTS.md` names the skill id, and
+   under a floating URL a rename in this repo lands in every consumer at once. So change
+   `keepassxc-mcp/AGENTS.md` and `DockerUI/AGENTS.md` to the new id *before* pushing the
+   rename here; the reverse order leaves those instructions pointing at an id that does not
+   resolve, with no error anywhere. If a rename cannot be sequenced that way, publish the old
+   id as a second index entry pointing at the same files for one release, then drop it.
+2. **Do not edit the catalog while a dev cycle is running.** A mid-cycle change replaces the
+   instructions the cycle is following between steps, and nothing in the consumer repo records
+   it. Board state lives in GitHub, not in the skill, so the damage is confusion rather than
+   corruption - but it is the one thing pinning used to guarantee, and now it is a habit.
+
+There are **no tags**: nothing pins to one, and a skill's history is read from the commits that
+touch it — `git log --oneline -- skills/github-projects/`, or
+`git show <sha>:skills/github-projects/github-projects/SKILL.md` to read an older version. If
+pinning ever comes back, cut a tag at the moment it is needed rather than keeping stale ones.
 
 To stop one skill inside a group from reaching a repo - e.g. a repo that wants the board
 skill but not the rest of a larger group - use a permission rule (rules are ordered, last
@@ -70,11 +84,14 @@ Splitting the group is usually better: a URL the repo never lists cannot be adve
 3. Commit both. The version in `index.json` **must** change, because OpenCode refreshes
    its cache only when it differs; that is why it is a hash of the files and not something
    to hand-edit. CI fails when the index is stale.
+4. Push. That hash is the whole delivery mechanism: every repo on the `main` URL picks the
+   change up at its next config load, with nothing to bump. Not while a dev cycle is running
+   (rule 2).
 
 The skill id is the **directory name** (and the index entry's `name`), not the frontmatter
 `name`, which is only a display label. Keep it lowercase kebab-case. Renaming a skill id is a
-breaking change for every repo that names it in `AGENTS.md` - change those references in the
-same pass.
+breaking change for every repo that names it in `AGENTS.md`, and with a floating URL the
+rename arrives in all of them at once - follow rule 1 above and edit the consumers first.
 
 A group whose subject is one skill names that skill after the group, so the path doubles:
 `skills/github-projects/github-projects/`. That is intended - the URL and the id say the same
@@ -94,7 +111,7 @@ split so one intent has one skill - board/card/column/sub-issue requests belong 
 
 ## Notes on the served URLs
 
-`raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>` works for a branch, a tag or a
-commit sha - that is how pinning works here. The repo has to be public, since the
-puller sends no credentials. `.gitattributes` pins LF endings so bytes, and therefore the
-generated versions, do not shift between machines.
+`raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>` accepts a branch, a tag or a commit
+sha, but every consumer here uses `main` - the ref is never part of a decision anyone has to
+remember. The repo has to be public, since the puller sends no credentials. `.gitattributes`
+pins LF endings so bytes, and therefore the generated versions, do not shift between machines.

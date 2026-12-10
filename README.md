@@ -16,9 +16,11 @@ scripts/
   build-index.mjs       <- generates and validates index.json (content-hashed versions)
 ```
 
-A **group** is the opt-in unit. A repo that lists `.../skills/github/` gets every entry in
-that group's `index.json`; it never sees a group it did not list. Size groups by what
-travels together (GitHub work, Azure work, home-lab work), not one per skill.
+A **group** is the opt-in unit. A repo that lists `.../skills/github-projects/` gets every
+entry in that group's `index.json`; it never sees a group it did not list. Size groups by what
+travels together and what a repo would actually use — a skill that is loaded but never used
+still costs prompt space, so split subjects apart (`github-projects` vs `github-cli`) rather
+than collecting all GitHub things in one URL.
 
 ## Use it from a repo
 
@@ -27,14 +29,14 @@ Add to that repo's `opencode.json` (nothing else is needed - no folders to copy)
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github/"]
+  "skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github-projects/"]
 }
 ```
 
 Pinned instead of floating - use a tag, and the group stops moving until the tag is raised:
 
 ```jsonc
-"skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/v1/skills/github/"]
+"skills": ["https://raw.githubusercontent.com/michaeltg17/opencode-skills/v2/skills/github-projects/"]
 ```
 
 OpenCode downloads the group into a shared cache at `~/.cache/opencode/skills/<url-hash>/`,
@@ -43,14 +45,21 @@ so N repos referencing one URL means one copy on disk. The pull happens on confi
 next session. A failed pull is only a warning in the log and the skill is simply absent,
 which makes this a soft network dependency on a fresh machine.
 
-To stop one skill inside a group from reaching a repo, use a permission rule (rules are
-ordered, last match wins):
+Each distinct URL is its own cache directory, so changing a group's name or tag leaves the old
+directory behind in `~/.cache/opencode/skills/`. Nothing prunes it - delete it by hand once no
+config references the old URL.
+
+To stop one skill inside a group from reaching a repo - e.g. a repo that wants the board
+skill but not the rest of a larger group - use a permission rule (rules are ordered, last
+match wins):
 
 ```jsonc
 "permissions": [
   { "action": "skill", "resource": "github-cli-ops", "effect": "deny" }
 ]
 ```
+
+Splitting the group is usually better: a URL the repo never lists cannot be advertised at all.
 
 ## Adding or changing a skill
 
@@ -63,13 +72,21 @@ ordered, last match wins):
    to hand-edit. CI fails when the index is stale.
 
 The skill id is the **directory name** (and the index entry's `name`), not the frontmatter
-`name`, which is only a display label. Keep it lowercase kebab-case.
+`name`, which is only a display label. Keep it lowercase kebab-case. Renaming a skill id is a
+breaking change for every repo that names it in `AGENTS.md` - change those references in the
+same pass.
 
 ## Current groups
 
 | Group | Skills | Floating URL |
 |---|---|---|
-| `github` | `github-project-board` (GitHub Projects v2 boards via `gh` + GraphQL), `github-cli-ops` (issues, deployments, packages, workflow runs) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github/` |
+| `github-projects` | `github-projects` (GitHub Projects v2 boards via `gh` + GraphQL: IDs, listing cards with column/assignee, moving cards, assigning, commenting, sub-issues, wiping or closing a board) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github-projects/` |
+| `github-cli` | `github-cli-ops` (issues, deployments, packages, workflow-run history, auth scopes - no board work) | `https://raw.githubusercontent.com/michaeltg17/opencode-skills/main/skills/github-cli/` |
+
+`github-cli` is published but currently consumed by no repo: it is available to any repo that
+lists its URL, and CI keeps its index valid. Board work and CLI housekeeping are deliberately
+split so one intent has one skill - board/card/column/sub-issue requests belong to
+`github-projects`, issue/deployment/package/run-history/scope requests to `github-cli-ops`.
 
 ## Notes on the served URLs
 

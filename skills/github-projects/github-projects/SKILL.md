@@ -1,7 +1,7 @@
 ---
-name: github-project-board
-description: "Manage GitHub Projects (v2) boards via gh CLI: resolve project/field IDs, list tasks with column status and assignees, move cards between columns, assign tasks, comment on tasks, add/remove board items, chain tasks with sub-issues (parent/child links). WHEN: 'project board', 'task card', 'kanban', 'move card', 'change task status', 'pick a task', 'mark task done', 'project items', 'backlog/ready/done column', 'add task to board', 'sub-issue', 'parent issue', 'task dependency'. DO NOT USE FOR: generic gh CLI ops (github-cli-ops skill), git operations."
-version: 4
+name: github-projects
+description: "Manage GitHub Projects (v2) boards via gh CLI: resolve project/field IDs, list tasks with column status and assignees, move cards between columns, assign tasks, comment on tasks, add/remove board items, wipe or close a whole board, chain tasks with sub-issues (parent/child links). WHEN: 'project board', 'task card', 'kanban', 'move card', 'change task status', 'pick a task', 'mark task done', 'project items', 'backlog/ready/done column', 'add task to board', 'clear the board', 'remove all tasks', 'close the project', 'sub-issue', 'parent issue', 'task dependency'. DO NOT USE FOR: issues without a board, deployments, packages, workflow-run history, auth scopes (github-cli-ops skill), git operations."
+version: 5
 ---
 
 # GitHub Projects (v2) Board Management
@@ -174,6 +174,29 @@ Add an existing issue/PR to the board: run `queries/add-item.graphql`
 
 Remove an item from the board (does NOT delete the issue): run
 `queries/delete-item.graphql`.
+
+Close the board itself: `gh project close <PROJECT_NUMBER> --owner <OWNER>` (`--owner` is the
+login, not the node ID).
+
+### Wipe a board and close its issues
+
+Removing cards never touches the underlying issues, and a removed card's `PVTI_...` ID is gone —
+so capture IDs first, then delete, then close issues.
+
+```powershell
+# 1. Capture every card ID + its issue number BEFORE deleting anything (Step 2 listing)
+#    list-board.graphql returns content.number and the item id (PVTI_...)
+# 2. Remove each card: queries/delete-item.graphql per card (PROJECT_ID, ITEM_ID=PVTI_...)
+# 3. Issues cannot be deleted, only closed:
+gh issue list --repo <OWNER/REPO> --state open --limit 200 --json number,title
+gh issue close <ISSUE_NUMBER> --repo <OWNER/REPO> --comment "Removed from the board - superseded by <LINK>"
+# 4. Only if the board itself is finished:
+gh project close <PROJECT_NUMBER> --owner <OWNER>
+# 5. Verify: re-run Step 2 (expect zero items) and gh issue list --state open (expect none)
+```
+
+`queries/add-item.graphql` re-adds a card later using the issue's **node ID** (`I_...`), which
+survives removing it from the board.
 
 ## Verify after every change
 

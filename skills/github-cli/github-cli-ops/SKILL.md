@@ -1,28 +1,32 @@
 ---
 name: github-cli-ops
-description: "Manage GitHub via gh CLI: Projects (v2), Issues, Deployments, Packages, Workflow Runs. WHEN: 'gh project', 'delete deployments', 'close issues', 'delete packages', 'clear workflow runs', 'gh auth scopes', 'remove project items'. DO NOT USE FOR: git operations, PR reviews, or MCP-based GitHub tooling."
-version: 1
+description: "Clean up and inspect GitHub resources through the gh CLI: issues, deployments, packages and package versions, workflow-run history, and auth token scopes. WHEN: 'close issues', 'delete deployments', 'delete packages', 'remove old packages', 'clear workflow runs', 'delete run history', 'gh auth scopes', 'missing scope error'. DO NOT USE FOR: project boards, board cards, columns, board fields, sub-issues (github-projects skill), git operations, PR reviews, PR creation."
+version: 2
 ---
 
 # GitHub CLI Operations
 
-Manage GitHub resources through the `gh` CLI — projects, issues, deployments, packages, and CI/CD workflow runs.
+Operate on GitHub resources through the `gh` CLI: issues, deployments, packages, CI/CD run
+history, and the auth scopes those commands need.
+
+Board work is not here — list cards, move cards between columns, board fields, sub-issues and
+other GitHub Projects (v2) work belong to the `github-projects` skill.
 
 ## Routing
 
 | User Intent | Section |
 |-------------|---------|
-| Manage project items (list / delete / close) | [GitHub Projects (v2)](#github-projects-v2---managing-tasks) |
 | List / close / check issues | [GitHub Issues](#github-issues---managing-issues) |
 | Delete deployments | [GitHub Deployments](#github-deployments---managing-deployments) |
 | List / delete packages or versions | [GitHub Packages](#github-packages---managing-packages) |
 | List / delete workflow runs | [GitHub Workflow Runs](#github-workflow-runs---managing-cicd-history) |
-| Advanced project mutations | [GraphQL API](#graphql-api---alternative-approach) |
-| Fix an auth / flag / scope error | [Troubleshooting](#troubleshooting) |
-| Wipe a project + close its issues | [Quick Reference: Full Workflow](#quick-reference-full-workflow) |
+| Check or grant a token scope | [Auth & Scopes](#auth--scopes) |
+| Fix an auth / flag error | [Troubleshooting](#troubleshooting) |
+| Bulk cleanup recipes | [Quick Reference: Full Workflows](#quick-reference-full-workflows) |
 
 ## When NOT to Use This Skill
 
+- **Project boards, cards, columns, board fields, sub-issues** — use the `github-projects` skill
 - **PR reviews, code search, or commit inspection** — use the GitHub MCP tools instead
 - **VCS operations** (clone, branch, commit, push) — use `git`
 - **CI/CD pipeline authoring** — this skill only manages run history, not workflow files
@@ -32,72 +36,40 @@ Manage GitHub resources through the `gh` CLI — projects, issues, deployments, 
 - **PowerShell does NOT support `&&`** — use `;` for command chaining
 - **`package_type` must be a query param, not a flag** — use `"user/packages?package_type=container"`, never `-f package_type=`
 - **Active deployments cannot be deleted** — first mark them inactive by posting a non-success status
-- **`project` scope, not `write:project`** — the combined `project` scope covers both read and write
 - **Issues cannot be deleted via CLI** — they can only be closed
-- **`--id` flag, not `--item`** — for `gh project item-delete`
+- **Deleting run history is irreversible** — run logs are the audit trail for releases; list before deleting
 
 ---
 
-## GitHub Projects (v2) - Managing Tasks
+## Auth & Scopes
 
-### Authentication
-
-The `gh` CLI token requires the `project` scope to access GitHub Projects.
+A `gh` token is one OAuth grant shared by every `gh api` call, so a scope that is missing shows
+up as a permission error on whichever command needs it — not as a login problem.
 
 ```bash
-# Check current auth status and scopes
+# What this token can do today
 gh auth status
 
-# Refresh token with project scope (opens browser for OAuth)
-gh auth refresh --scopes project
+# Add scopes without re-authenticating from scratch (opens a browser)
+gh auth refresh --scopes read:packages,actions
 ```
 
-**Required scope:** `project` (includes both read and write for projects)
+| Command family | Minimum scope |
+|----------------|---------------|
+| `gh issue list|close`, `gh api repos/...` | `repo` (granted by default) |
+| Deployments (`gh api repos/.../deployments`) | `repo` |
+| Packages (`gh api /user/packages`) | `read:packages` + `write:packages` to delete |
+| Workflow runs (`gh run list`, `gh api .../actions/runs`) | `repo` (public repos: `public_repo`); `repo` includes `actions:read` |
+| Projects (v2) — see `github-projects` | `project` |
 
-**Common error:** `your authentication token is missing required scopes [read:project]`
+**Traps:**
 
----
-
-### List Project Items
-
-```bash
-gh project item-list <PROJECT_NUMBER> --owner <USERNAME>
-```
-
-**Example:**
-```bash
-gh project item-list 1 --owner username
-```
-
-**Output columns:** TYPE, TITLE, NUMBER, REPOSITORY, ID
-
----
-
-### Delete Items from Project
-
-Removes items from a project (does NOT delete the underlying issues).
-
-```bash
-gh project item-delete <PROJECT_NUMBER> --owner <USERNAME> --id <ITEM_ID>
-```
-
-**Example:**
-```bash
-gh project item-delete 1 --owner username --id PVTI_exampleItemId123
-```
-
-**Batch delete (PowerShell - use semicolons, not `&&`):**
-```powershell
-gh project item-delete 1 --owner username --id ITEM_ID_1; gh project item-delete 1 --owner username --id ITEM_ID_2
-```
-
----
-
-### Close Project
-
-```bash
-gh project close <PROJECT_NUMBER> --owner <USERNAME>
-```
+- **`project` scope, not `write:project`** — `write:project` is not a valid scope name; the
+  combined `project` scope covers read and write
+- **Refreshing scopes replaces the grant** — include the scopes you still need, or commands that
+  worked before start failing
+- **`gh auth refresh` needs an interactive browser** — on a headless machine, re-create the token
+  instead (`gh auth login --with-token` with a token that has the scopes)
 
 ---
 
@@ -182,14 +154,8 @@ gh api repos/<OWNER/REPO>/deployments --jq 'length'
 
 ### Authentication
 
-Requires `read:packages` + `delete:packages` scopes.
-
-```bash
-# Check auth has package scopes
-gh auth status
-```
-
-**Required scopes:** `read:packages`, `delete:packages`, `write:packages` (for restore)
+Needs `read:packages`, plus `delete:packages` to delete and `write:packages` to restore a
+deleted package — see [Auth & Scopes](#auth--scopes) for how to grant them.
 
 ### List Packages
 
@@ -281,58 +247,53 @@ gh api repos/<OWNER/REPO>/actions/runs --jq '.total_count'
 
 ---
 
-## GraphQL API - Alternative Approach
-
-For advanced project management, use the GraphQL API directly:
-
-```bash
-# Get project ID and details
-echo '{"query":"query { user(login: \"USERNAME\") { projectsV2(first: 5) { nodes { id title number } } } }"}' | gh api graphql --input -
-
-# Delete project item via GraphQL
-gh api graphql -f query='mutation { projectV2ItemDelete(input: { projectId: \"PROJECT_ID\", itemId: \"ITEM_ID\" }) { deletedItemId } }'
-```
-
----
-
 ## Troubleshooting
 
 | Error | Solution |
 |-------|----------|
-| `missing required scopes [read:project]` | Run `gh auth refresh --scopes project` |
-| `invalid_scope` for `write:project` | Use `project` scope instead (not `write:project`) |
+| `missing required scopes [...]` | Run `gh auth refresh --scopes <scope>` — see [Auth & Scopes](#auth--scopes) |
+| `invalid_scope` | That scope name does not exist (e.g. `write:project` is not valid — Projects use the combined `project` scope) |
 | `TLS handshake timeout` | Network issue, retry `gh auth refresh` |
 | PowerShell `&&` not valid | Use `;` for command chaining in PowerShell |
-| `--item` flag unknown | Use `--id` flag for item-delete command |
 | `package_type parameter is required` for packages | Use query string in URL: `"user/packages?package_type=container"` |
 | `unknown flag: --package_type` | `package_type` must be a query param, not a flag: `"user/packages?package_type=container"` |
 
 ---
 
-## Quick Reference: Full Workflow
+## Quick Reference: Full Workflows
 
-### Delete all tasks from a GitHub Project + close underlying issues:
+### Close every open issue in a repo
 
 ```powershell
-# 1. Ensure auth has project scope
-gh auth refresh --scopes project
+# 1. List open issues
+gh issue list --repo <OWNER/REPO> --state open --limit 200 --json number,title
 
-# 2. List all items in the project
-gh project item-list <PROJECT_NUMBER> --owner <USERNAME>
+# 2. Close each one, referencing the reason so the audit trail is readable
+gh issue close <ISSUE_NUMBER> --repo <OWNER/REPO> --comment "Superseded by <LINK>"
 
-# 3. Delete each item from the project (copy IDs from step 2)
-gh project item-delete <PROJECT_NUMBER> --owner <USERNAME> --id ITEM_ID_1
-gh project item-delete <PROJECT_NUMBER> --owner <USERNAME> --id ITEM_ID_2
-# ... repeat for all items
-
-# 4. List all issues in the repo
-gh issue list --repo <OWNER/REPO> --state all --limit 100 --json number,title
-
-# 5. Close each open issue
-gh issue close <ISSUE_NUMBER> --repo <OWNER/REPO>
-# ... repeat for all issues
-
-# 6. Verify
-gh project item-list <PROJECT_NUMBER> --owner <USERNAME>
+# 3. Verify
 gh issue list --repo <OWNER/REPO> --state open
 ```
+
+### Clean up CI history and old package versions
+
+```powershell
+# 1. Check the token can do both
+gh auth refresh --scopes read:packages,write:packages
+
+# 2. See what exists before deleting anything
+gh run list --repo <OWNER/REPO> --limit 100 --json databaseId,displayTitle,createdAt,status
+gh api "/user/packages?package_type=container" --jq '.[].name'
+
+# 3. Delete the oldest runs, newest last
+gh run delete <RUN_ID> --repo <OWNER/REPO>
+
+# 4. Delete package versions (versions, not just packages)
+gh api /user/packages/container/<PACKAGE_NAME>/versions --jq '.[].id'
+gh api -X DELETE /user/packages/container/<PACKAGE_NAME>/versions/<VERSION_ID>
+
+# 5. Verify
+gh run list --repo <OWNER/REPO> --limit 10
+gh api "/user/packages?package_type=container" --jq 'length'
+```
+

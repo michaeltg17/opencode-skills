@@ -1,15 +1,8 @@
 {
   "skills": [
     {
-      "name": "github-cli-ops",
-      "version": "303051f866c8",
-      "files": [
-        "SKILL.md"
-      ]
-    },
-    {
-      "name": "github-project-board",
-      "version": "283cf3b229e4",
+      "name": "github-projects",
+      "version": "8eecb8384fb4",
       "files": [
         "SKILL.md",
         "queries/add-assignees.graphql",

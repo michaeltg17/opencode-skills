@@ -1,6 +1,6 @@
 ---
 name: github-cli
-description: "Clean up and inspect GitHub resources through the gh CLI: issues, deployments, packages and package versions, workflow-run history, and auth token scopes. WHEN: 'close issues', 'delete deployments', 'delete packages', 'remove old packages', 'clear workflow runs', 'delete run history', 'gh auth scopes', 'missing scope error'. DO NOT USE FOR: project boards, board cards, columns, board fields, sub-issues (github-projects skill), git operations, PR reviews, PR creation."
+description: "Clean up and inspect GitHub resources through the gh CLI: issues, deployments, packages and package versions, workflow-run history, auth token scopes, and moving PR/issue/release text without corrupting it. WHEN: 'close issues', 'delete deployments', 'delete packages', 'remove old packages', 'clear workflow runs', 'delete run history', 'gh auth scopes', 'missing scope error', 'edit the PR description', 'update the release notes', 'add a comment', 'text shows wrong characters', 'mojibake', 'dashes look garbled'. DO NOT USE FOR: project boards, board cards, columns, board fields, sub-issues (github-projects skill), git operations, reviewing or merging pull requests."
 ---
 
 # GitHub CLI Operations
@@ -20,13 +20,15 @@ other GitHub Projects (v2) work belong to the `github-projects` skill.
 | List / delete packages or versions | [GitHub Packages](#github-packages---managing-packages) |
 | List / delete workflow runs | [GitHub Workflow Runs](#github-workflow-runs---managing-cicd-history) |
 | Check or grant a token scope | [Auth & Scopes](#auth--scopes) |
+| Send or repair a PR body, comment or release notes | [Text In and Out of gh](#text-in-and-out-of-gh---windows-encoding) |
 | Fix an auth / flag error | [Troubleshooting](#troubleshooting) |
 | Bulk cleanup recipes | [Quick Reference: Full Workflows](#quick-reference-full-workflows) |
 
 ## When NOT to Use This Skill
 
 - **Project boards, cards, columns, board fields, sub-issues** — use the `github-projects` skill
-- **PR reviews, code search, or commit inspection** — use the GitHub MCP tools instead
+- **Reviewing, approving or merging a pull request**, code search, commit inspection — use the
+  GitHub MCP tools instead (this skill covers *writing* a PR body or comment, not the review itself)
 - **VCS operations** (clone, branch, commit, push) — use `git`
 - **CI/CD pipeline authoring** — this skill only manages run history, not workflow files
 
@@ -37,6 +39,52 @@ other GitHub Projects (v2) work belong to the `github-projects` skill.
 - **Active deployments cannot be deleted** — first mark them inactive by posting a non-success status
 - **Issues cannot be deleted via CLI** — they can only be closed
 - **Deleting run history is irreversible** — run logs are the audit trail for releases; list before deleting
+- **PR bodies, comments and release notes travel as files, never as PowerShell strings** — PowerShell
+  decodes `gh` output as code page 437, so text captured into a variable is already wrong before it
+  is written back (`—` becomes `ΓÇö`). Use `--body-file` / `--notes-file` — see
+  [Text In and Out of gh](#text-in-and-out-of-gh---windows-encoding)
+
+---
+
+## Text In and Out of gh - Windows encoding
+
+A PR description, an issue body, a comment, release notes: long free text. Move it as a **file**,
+never as a captured shell string. GitHub is not the problem — it stores exactly the bytes it is
+sent — this happens on the way through the shell.
+
+- PowerShell decodes a native command's output with `[Console]::OutputEncoding`, which in a Windows
+  console starts as **code page 437**. UTF-8 is then read one byte at a time, so `—` (`E2 80 94`)
+  comes back as the three characters `ΓÇö`.
+- Writing that string out again encodes it as UTF-8 a second time, and the double-encoded text is
+  what gets stored. It survives quietly: the paragraph reads fine until someone looks at a dash.
+
+```powershell
+# Wrong: the body is decoded into a string, then re-encoded on the way back out
+$body = gh pr view 69 --json body -q .body; gh pr edit 69 --body $body
+
+# Right: the text goes through a file written directly (write it with a file tool, not with `>`)
+gh pr edit 69 --body-file notes.md                      # pr create, issue create, issue comment: --body-file
+gh release create v1.0.0 dist/* --notes-file NOTES.md   # gh release edit: --notes-file
+
+# If a string really is required, set the decoder first, in the same command:
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $body = gh pr view 69 --json body -q .body
+```
+
+**Verify after any body update.** A Greek capital Gamma leading a non-ASCII run is the code-page-437
+signature, and counting it costs one line:
+
+```powershell
+$t = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes('body.md'))
+"non-ascii: $([regex]::Matches($t,'[^\x00-\x7F]+').Count)  mojibake: $([regex]::Matches($t,'\u0393[\u00C0-\u00FF]').Count)"
+```
+
+A non-zero `mojibake` count means the text was round-tripped. Replace the runs back — they all come
+from the same mistake (`ΓÇö`=`—`, `ΓåÆ`=`→`, `ΓÇ¬`=`…`) — re-upload with `--body-file`, and check
+again.
+
+> **NOTE:** CI does not hit this. A job that builds notes with `gh api … --jq` piped into
+> `printf … >> NOTES.md` and uploads `--notes-file` is bash on Linux: bytes in, bytes out, no decode
+> step to corrupt them. This is a Windows-shell hazard only.
 
 ---
 
@@ -254,6 +302,7 @@ gh api repos/<OWNER/REPO>/actions/runs --jq '.total_count'
 | `invalid_scope` | That scope name does not exist (e.g. `write:project` is not valid — Projects use the combined `project` scope) |
 | `TLS handshake timeout` | Network issue, retry `gh auth refresh` |
 | PowerShell `&&` not valid | Use `;` for command chaining in PowerShell |
+| A PR body, comment or release note shows `ΓÇö`, `ΓåÆ`, `ΓÇ¬` instead of `—`, `→`, `…` | The text was round-tripped through a PowerShell string (output decoded as code page 437, then re-encoded). Repair the runs and re-upload from a file with `--body-file` / `--notes-file` — see [Text In and Out of gh](#text-in-and-out-of-gh---windows-encoding) |
 | `package_type parameter is required` for packages | Use query string in URL: `"user/packages?package_type=container"` |
 | `unknown flag: --package_type` | `package_type` must be a query param, not a flag: `"user/packages?package_type=container"` |
 
@@ -273,6 +322,25 @@ gh issue close <ISSUE_NUMBER> --repo <OWNER/REPO> --comment "Superseded by <LINK
 # 3. Verify
 gh issue list --repo <OWNER/REPO> --state open
 ```
+
+### Update a PR description (or release notes) without corrupting it
+
+```powershell
+# 1. Write the new text as a file (a file tool, not `>`, which re-encodes too), then upload it
+gh pr edit <PR_NUMBER> --repo <OWNER/REPO> --body-file "$env:TEMP\opencode\pr.md"
+
+# 2. Read it back the same way it was written: decoder set first, then compare the counts
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json body -q .body | Set-Content -Encoding utf8NoBOM "$env:TEMP\opencode\pr-check.md"
+$Count = { param($p) $t = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($p))
+  "non-ascii: $([regex]::Matches($t,'[^\x00-\x7F]+').Count)  mojibake: $([regex]::Matches($t,'\u0393[\u00C0-\u00FF]').Count)" }
+& $Count "$env:TEMP\opencode\pr.md"         # what was sent
+& $Count "$env:TEMP\opencode\pr-check.md"   # what GitHub holds - the two lines must match
+```
+
+> **NOTE:** `mojibake` counts the code-page-437 signature (`Γ` + an accented letter), so a non-zero
+> value there is the round-trip bug, always. Equal counts on both lines means the text landed as
+> written.
 
 ### Clean up CI history and old package versions
 

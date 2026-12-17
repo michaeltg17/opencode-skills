@@ -1,0 +1,11 @@
+{
+  "skills": [
+    {
+      "name": "searxng",
+      "version": "b59ac1d756da",
+      "files": [
+        "SKILL.md"
+      ]
+    }
+  ]
+}

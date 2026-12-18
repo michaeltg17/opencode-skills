@@ -27,8 +27,9 @@ other GitHub Projects (v2) work belong to the `github-projects` skill.
 ## When NOT to Use This Skill
 
 - **Project boards, cards, columns, board fields, sub-issues** — use the `github-projects` skill
-- **Reviewing, approving or merging a pull request**, code search, commit inspection — use the
-  GitHub MCP tools instead (this skill covers *writing* a PR body or comment, not the review itself)
+- **Reviewing, approving or merging a pull request**, reading a diff, code search, commit inspection —
+  plain `gh` and `git`: `gh pr view` / `gh pr diff` / `gh pr review`, `gh search prs|code|commits`,
+  `git log` (this skill covers *writing* a PR body or comment, not the review itself)
 - **VCS operations** (clone, branch, commit, push) — use `git`
 - **CI/CD pipeline authoring** — this skill only manages run history, not workflow files
 

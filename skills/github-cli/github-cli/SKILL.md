@@ -1,6 +1,6 @@
 ---
 name: github-cli
-description: "Clean up and inspect GitHub resources through the gh CLI: issues, deployments, packages and package versions, workflow-run history, the follower graph (followers, following, mutual follows), auth token scopes, and moving PR/issue/release text without corrupting it. WHEN: 'close issues', 'delete deployments', 'delete packages', 'remove old packages', 'clear workflow runs', 'delete run history', 'gh auth scopes', 'missing scope error', 'edit the PR description', 'update the release notes', 'add a comment', 'text shows wrong characters', 'mojibake', 'dashes look garbled', 'unfollow who doesn't follow me', 'who doesn't follow me back', 'make follows mutual', 'follow back', 'list my followers'. DO NOT USE FOR: project boards, board cards, columns, board fields, sub-issues (github-projects skill), git operations, reviewing or merging pull requests."
+description: "Clean up and inspect GitHub resources through the gh CLI: issues, deployments, packages and package versions, workflow-run history, the follower graph (followers, following, follow state), auth token scopes, and moving PR/issue/release text without corrupting it. WHEN: 'close issues', 'delete deployments', 'delete packages', 'remove old packages', 'clear workflow runs', 'delete run history', 'gh auth scopes', 'missing scope error', 'edit the PR description', 'update the release notes', 'add a comment', 'text shows wrong characters', 'mojibake', 'dashes look garbled', 'unfollow who doesn't follow me', 'who doesn't follow me back', 'make follows mutual', 'follow back', 'list my followers'. DO NOT USE FOR: project boards, board cards, columns, board fields, sub-issues (github-projects skill), git operations, reviewing or merging pull requests."
 ---
 
 # GitHub CLI Operations
@@ -19,7 +19,7 @@ other GitHub Projects (v2) work belong to the `github-projects` skill.
 | Delete deployments | [GitHub Deployments](#github-deployments---managing-deployments) |
 | List / delete packages or versions | [GitHub Packages](#github-packages---managing-packages) |
 | List / delete workflow runs | [GitHub Workflow Runs](#github-workflow-runs---managing-cicd-history) |
-| Make follows mutual, list followers, unfollow non-followers | [GitHub Follows](#github-follows---the-follower-graph) |
+| Followers / following lists, follow or unfollow someone, follow state (and goals built on them: mutual follows) | [GitHub Follows](#github-follows---followers-following-follow-state) |
 | Check or grant a token scope | [Auth & Scopes](#auth--scopes) |
 | Send or repair a PR body, comment or release notes | [Text In and Out of gh](#text-in-and-out-of-gh---windows-encoding) |
 | Fix an auth / flag error | [Troubleshooting](#troubleshooting) |
@@ -44,7 +44,7 @@ other GitHub Projects (v2) work belong to the `github-projects` skill.
 - **A `204` from `PUT /user/following/<user>` is not a follow** — GitHub answers 2xx and then drops
   the follow when the target is flagged as follow-spam. Re-read the edge with
   `gh api user/following/<user>` and treat that read, not the write status, as the result — see
-  [GitHub Follows](#github-follows---the-follower-graph)
+  [GitHub Follows](#github-follows---followers-following-follow-state)
 - **PR bodies, comments and release notes travel as files, never as PowerShell strings** — PowerShell
   decodes `gh` output as code page 437, so text captured into a variable is already wrong before it
   is written back (`—` becomes `ΓÇö`). Use `--body-file` / `--notes-file` — see
@@ -301,72 +301,42 @@ gh api repos/<OWNER/REPO>/actions/runs --jq '.total_count'
 
 ---
 
-## GitHub Follows - The Follower Graph
+## GitHub Follows - Followers, Following, Follow State
 
-Who follows whom — and the one write family in this skill whose success code lies.
+Plain `gh api` calls. Only one status code here is unusual — the last subsection.
 
-| Call | What it answers | Status semantics |
-|------|-----------------|------------------|
-| `gh api user --jq .login` | your own login (writes always act as this account) | `200` needs the `user` scope |
-| `gh api "users/<USER>/followers" --paginate --jq '.[].login'` | who follows `<USER>` | `200` + a **bare array** |
-| `gh api "users/<USER>/following" --paginate --jq '.[].login'` | who `<USER>` follows | `200` + a bare array |
-| `gh api -X PUT user/following/<USER>` | follow | `204` accepted |
-| `gh api -X DELETE user/following/<USER>` | unfollow | `204` accepted |
-| `gh api -i user/following/<USER>` | do **I** follow them? | `204` yes / `404` no |
+| What you need | Call | Result |
+|---------------|------|--------|
+| The authenticated login (writes always act as this account) | `gh api user --jq .login` | `200`, needs the `user` scope |
+| Who follows a user | `gh api "users/<USER>/followers" --paginate --jq '.[].login'` | `200` + a **bare array** |
+| Who a user follows | `gh api "users/<USER>/following" --paginate --jq '.[].login'` | `200` + a bare array |
+| Follow / unfollow someone | `gh api -X PUT user/following/<USER>` · `gh api -X DELETE user/following/<USER>` | `204` accepted |
+| Whether *I* follow someone | `gh api -i user/following/<USER> 2>&1 \| Select-String '^HTTP/'` | `204` yes / `404` no |
 
-`--paginate` is mandatory at any real size, and these two list endpoints return a bare array with
-**no `total_count`** — unlike `/actions/runs` above, where `--jq '.total_count'` answers the question
-first. `gh --paginate` follows `Link: rel="next"` for you; a hand-rolled loop must end on the missing
-header, not on a short page.
+Two mechanical things:
 
-### Make the follow graph mutual
-
-Unfollow who does not follow back, follow back who follows. It is a set difference over two lists —
-read both, print both, and only then write. Keep the lists in files, not shell strings:
-
-```powershell
-# 1. Both lists. This is the whole read; nothing is written yet
-gh api "users/<YOU>/following" --paginate --jq '.[].login' | Sort-Object | Set-Content -Encoding utf8NoBOM "$env:TEMP\opencode\following.txt"
-gh api "users/<YOU>/followers" --paginate --jq '.[].login'  | Sort-Object | Set-Content -Encoding utf8NoBOM "$env:TEMP\opencode\followers.txt"
-
-# 2. The two directions, assigned and printed before anything changes
-$fol  = @(Get-Content "$env:TEMP\opencode\following.txt"); $fans = @(Get-Content "$env:TEMP\opencode\followers.txt")
-$unfollow   = @($fol  | Where-Object { $fans -notcontains $_ })
-$follow     = @($fans | Where-Object { $fol  -notcontains $_ })
-"unfollow ($($unfollow.Count)): $($unfollow -join ' ')"
-"follow back ($($follow.Count)): $($follow -join ' ')"
-
-# 3. Write, then verify the EDGE (not the write's status code)
-foreach ($u in $unfollow)    { gh api -X DELETE "user/following/$u" }
-foreach ($u in $follow)      { gh api -X PUT    "user/following/$u" }
-Start-Sleep -Seconds 2
-foreach ($u in ($unfollow + $follow)) { gh api -i "user/following/$u" 2>&1 | Select-String '^HTTP/' }
-```
-
-Expected proportions (measured 2026-12-22, an account with 162 following / 159 followers): **5**
-follows that were not mutual, and 2 followers not followed back — `157` mutual either way. The
-asymmetry on a real account is a handful of people; a big number in either direction means the read
-is wrong, not that the graph is bad, so re-read before writing.
+- **These lists have no `total_count`.** Unlike `/actions/runs` above, they return a bare array, so
+  there is no number to check a page count against. `gh --paginate` walks `Link: rel="next"`; anything
+  hand-rolled must end on that header, not on a short page.
+- **Reading any account is public; writing is never.** Both list endpoints answer for any user with any
+  token, while `PUT`/`DELETE` always act as the authenticated user — "inspect someone else's graph,
+  then fix it" is two subjects, not one call. Scope names: [Auth & Scopes](#auth--scopes).
 
 ### The 204 that is not a follow
 
-`PUT /user/following/<user>` answered **`204 No Content`** twice on 2026-12-22 and twice more on
-2026-12-23 for two accounts, and `GET /user/following/<user>` returned **`404`** on every attempt
-across those hours — the follows never existed. Both targets were follow-spam (0–1 repos, 0 followers,
-`PLS FOLLOW BACK!!!` as the display name, created weeks earlier). GitHub drops follows to accounts it
-flags as spam **without an error**, so:
+`PUT /user/following/<user>` answers `204 No Content` for a follow that then never happens. Seen on
+two accounts GitHub flags as follow-spam (2026-12-22, again 2026-12-23): four `204`s, and
+`GET /user/following/<user>` returned `404` on every attempt across hours — no error anywhere in the
+exchange. So for this call family:
 
-- The `GET` re-read is the result; the write's status proves nothing. Re-running cannot make it stick —
-  exclude those logins and report them as refused.
-- A write that *did* land is not readable for a second or two, so retry the re-check after a short
-  sleep. A single immediate read reports real changes as missing.
-- A user you have blocked answers `422` with a message — that one is an error, not a silent drop.
+- **The `GET` is the result; the write's status is not.** Repeating the `PUT` cannot make it stick.
+- A write that *did* land is not readable for a second or two — give the re-check a short sleep and a
+  retry, or a real change reads as missing.
+- `422` with a message is a different case: a user you have blocked. That one is a real error.
 
-> **NOTE:** Reading *another* account's follower graph is public data and needs no scope, but a write
-> always acts as the authenticated account — so `--paginate` over someone else's lists plus writes to
-> your own graph is not one operation. Fine-grained PATs need **Followers: Read** for the lists and
-> **Followers: Write** for the writes; a classic token needs the `user` scope (gh's default grant
-> carries it).
+Anything built on top of these calls — "make the follows mutual", "unfollow the stale ones" — is the
+caller's program, not the API's: there is no set operation, no bulk write and no dry run here, so a
+caller reads both lists, diffs them itself, and writes the difference.
 
 ---
 
@@ -381,7 +351,7 @@ flags as spam **without an error**, so:
 | A PR body, comment or release note shows `ΓÇö`, `ΓåÆ`, `ΓÇ¬` instead of `—`, `→`, `…` | The text was round-tripped through a PowerShell string (output decoded as code page 437, then re-encoded). Repair the runs and re-upload from a file with `--body-file` / `--notes-file` — see [Text In and Out of gh](#text-in-and-out-of-gh---windows-encoding) |
 | `package_type parameter is required` for packages | Use query string in URL: `"user/packages?package_type=container"` |
 | `unknown flag: --package_type` | `package_type` must be a query param, not a flag: `"user/packages?package_type=container"` |
-| `GET user/following/<user>` returns `404` after a `204` from `PUT` | The follow was dropped silently — the target is flagged as follow-spam and no retry changes it. Verify with the `GET`, not the write status — see [GitHub Follows](#github-follows---the-follower-graph) |
+| `GET user/following/<user>` returns `404` after a `204` from `PUT` | The follow was dropped silently — the target is flagged as follow-spam and no retry changes it. Verify with the `GET`, not the write status — see [GitHub Follows](#github-follows---followers-following-follow-state) |
 | A followers/following list looks short or truncated | Those endpoints return a bare array with **no `total_count`**; paginate by `Link: rel="next"` (`gh api --paginate` does this), never by page length |
 
 ---
